@@ -24,13 +24,20 @@ try{
  await card.getByText('按需阅读预算',{exact:true}).click();
  assert.match(await card.innerText(),/短卡整读／单页正文上限/);
  assert.equal(await card.locator('.parameter-scope').getAttribute('data-config-scope'),'本机配置');
- const originalDescription=fixture.componentFixtures.get('personal-core').description;
- fixture.componentFixtures.get('personal-core').description='目录刷新后的新规则';
- await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/plugins'),page.locator('#sLayerRefresh').click()]);
- await page.waitForFunction(()=>document.querySelector('.comp-card[data-id="personal-core"]')?.textContent.includes('目录刷新后的新规则'));
- fixture.componentFixtures.get('personal-core').description=originalDescription;
- await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/plugins'),page.locator('#sLayerRefresh').click()]);
- await page.waitForFunction(()=>document.querySelector('.comp-card[data-id="personal-core"] .comp-body')?.dataset.loaded==='1');
+ const fixturePlugin=fixture.componentFixtures.get('personal-core');
+ const originalDescription=fixturePlugin.description;
+ const refreshCard=async description=>{
+  fixturePlugin.description=description;
+  // The inventory response can arrive before the previous card is replaced.
+  const previous=await card.elementHandle();
+  await page.locator('#sLayerRefresh').click();
+  await previous.waitForElementState('hidden');
+  await previous.dispose();
+  await card.locator('.comp-body[data-loaded="1"] .core-mount-status').waitFor();
+  assert.equal(await card.locator(':scope > .meta').textContent(),description);
+ };
+ await refreshCard('目录刷新后的新规则');
+ await refreshCard(originalDescription);
  const allText=await page.locator('#section-layer-s').textContent();
  assert.doesNotMatch(allText,/自动导读适用会话|目录默认分页条数|单次正文读取上限|例：例：/);
  assert.match(allText,/MCP.*单独|单独.*MCP/);
