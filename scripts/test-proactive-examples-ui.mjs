@@ -6,7 +6,7 @@ import { startConsoleFixture, projectRoot } from './console-ui-fixture.mjs';
 // Compile in memory so this test does not race another worker's generated assets.
 const compiled = await build({ absWorkingDir: projectRoot, entryPoints: ['console/app.js'], outdir: 'public/console', bundle: true, format: 'iife', target: ['es2022'], write: false });
 const fixture = await startConsoleFixture();
-const browser = await chromium.launch({ headless: true, channel: 'msedge' });
+const browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? {channel: 'msedge'} : {}) });
 const writes = [], errors = [], bubbleWrites = [];
 const existingSchedule = { id: 'existing-draft', title: 'Existing schedule', dueAt: Date.now() + 86400000, leadMinutes: 10, intervalMinutes: 30, repeat: 'none' };
 let savedSlots = [];

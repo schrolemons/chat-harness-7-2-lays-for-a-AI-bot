@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,7 +46,7 @@ export function install({profile=path.join(os.homedir(),'.dsh','profiles','deskt
     fs.writeFileSync(path.join(stateDir,'settings.json'),JSON.stringify({codexPath},null,2),{mode:0o600});
   }
   let backup=null;
-  if(next!==original){backup=file+'.bak-codex-peer-'+new Date().toISOString().replace(/[:.]/g,'-');fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL);fs.writeFileSync(file,next,'utf8');}
+  if(next!==original){backup=file+'.bak-codex-peer-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID();fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL);fs.writeFileSync(file,next,'utf8');}
   return {changed:next!==original,profile,server:'codex-peer',remove,backup};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){

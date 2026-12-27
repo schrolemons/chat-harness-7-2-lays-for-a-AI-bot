@@ -21,9 +21,22 @@ function Get-ChatBridgeProfile([string] $Root) {
     }
   }
 }
+# Windows PowerShell can inherit a PowerShell 7 module path without Get-FileHash.
+function Get-ChatBridgeDigest([string] $File, [string] $Algorithm) {
+  switch ($Algorithm) {
+    'SHA256' { $hash = [Security.Cryptography.SHA256]::Create() }
+    'SHA512' { $hash = [Security.Cryptography.SHA512]::Create() }
+    default { throw 'Unsupported digest algorithm.' }
+  }
+  try {
+    $stream = [IO.File]::OpenRead((Resolve-Path -LiteralPath $File).ProviderPath)
+    try { return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose() }
+  } finally { $hash.Dispose() }
+}
 function Receive-VerifiedFile([string] $Uri, [string] $Target, [string] $Algorithm, [string] $Digest) {
   Invoke-WebRequest -UseBasicParsing -Uri $Uri -OutFile $Target -TimeoutSec 180
-  if ((Get-FileHash -LiteralPath $Target -Algorithm $Algorithm).Hash -ine $Digest) {
+  if ((Get-ChatBridgeDigest $Target $Algorithm) -ine $Digest) {
     throw 'Downloaded file failed verification.'
   }
 }
@@ -52,11 +65,21 @@ $stage = Join-Path $temp ('chat-bridge-bootstrap-' + [guid]::NewGuid().ToString(
 $priorNpm = $env:npm_execpath
 try {
   $snowDigest = '93096cb6d4cf576999094e9f7d1c9fb08e22f6b41c879182f015e639dc437613'
+  $archiveName = 'SnowLuma-v2.4.0-win-x64.zip'
+  $localArchive = Join-Path $PSScriptRoot $archiveName
+  if (!$SnowArtifact -and (Test-Path -LiteralPath $localArchive -PathType Leaf)) {
+    $SnowArtifact = $localArchive
+    Write-Host 'Checking local SnowLuma archive...'
+  }
   if (!$SnowArtifact) {
     $SnowArtifact = Join-Path $stage 'SnowLuma.zip'
     Write-Host 'Downloading SnowLuma 2.4.0 (Windows x64)...'
-    Receive-VerifiedFile 'https://github.com/SnowLuma/SnowLuma/releases/download/v2.4.0/SnowLuma-v2.4.0-win-x64.zip' $SnowArtifact 'SHA256' $snowDigest
-  } elseif ((Get-FileHash -LiteralPath $SnowArtifact -Algorithm SHA256).Hash -ine $snowDigest) {
+    try {
+      Receive-VerifiedFile 'https://github.com/SnowLuma/SnowLuma/releases/download/v2.4.0/SnowLuma-v2.4.0-win-x64.zip' $SnowArtifact 'SHA256' $snowDigest
+    } catch {
+      throw "Could not fetch verified SnowLuma. Put the original $archiveName beside this script and retry. Expected SHA256 $snowDigest. $($_.Exception.Message)"
+    }
+  } elseif ((Get-ChatBridgeDigest $SnowArtifact 'SHA256') -ine $snowDigest) {
     throw 'SnowLuma ZIP failed verification.'
   }
   $SnowArtifact = (Resolve-Path -LiteralPath $SnowArtifact).Path

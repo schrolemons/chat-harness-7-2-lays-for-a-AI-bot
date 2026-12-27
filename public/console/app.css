@@ -3029,6 +3029,7 @@ button:active:not(:disabled) {
   line-height: 1.65;
 }
 #section-usage .usage-rule-grid button {
+  min-width: min(132px, 100%);
   justify-self: start;
   margin-top: 2px;
 }

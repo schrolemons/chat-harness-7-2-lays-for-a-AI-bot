@@ -24,7 +24,7 @@ test('two owned roots share current native host, retain history and isolate leas
   await fs.writeFile(path.join(snowHome,'.qq-bridge-managed.json'),JSON.stringify({version:1,kind:'snowluma',instanceId:id,entry:'index.mjs',runtime:'node.exe',createdDirectories:['config'],files:{'index.mjs':hash(snow),'node.exe':hash(await fs.readFile(path.join(snowHome,'node.exe')))}}));
   const marker=path.join(snowHome,'.qq-bridge-managed.json');await appendInstallationEvidence(root,{profileEntries:[],links:[],paths:[{path:snowHome,kind:'dependency',source:'created',cleanup:'owned',createdByTransaction:crypto.randomUUID(),manifestPath:marker,sha256:hash(await fs.readFile(marker))}]});
   await fs.mkdir(path.join(root,'scripts'));await fs.writeFile(path.join(root,'scripts','snow-bootstrap.mjs'),'// synthetic');await fs.mkdir(path.join(root,'src'));
-  await fs.writeFile(path.join(root,'src','bridge.js'),"import fs from 'node:fs';fs.writeFileSync('observed.json',JSON.stringify({home:process.env.DSH_HOME,token:process.env.DSH_LAUNCH_TOKEN,target:JSON.parse(process.env.QQ_BRIDGE_DSH_TARGET)}));process.on('message',m=>{if(m.type==='qq-bridge:shutdown')process.exit(0)});setInterval(()=>{},1000);");
+  await fs.writeFile(path.join(root,'src','bridge.js'),"import fs from 'node:fs';fs.writeFileSync('observed.tmp',JSON.stringify({home:process.env.DSH_HOME,token:process.env.DSH_LAUNCH_TOKEN,target:JSON.parse(process.env.QQ_BRIDGE_DSH_TARGET)}));fs.renameSync('observed.tmp','observed.json');process.on('message',m=>{if(m.type==='qq-bridge:shutdown')process.exit(0)});setInterval(()=>{},1000);");
   const ports=Object.fromEntries(await Promise.all(['console','snowHttp','snowWs','launcher','snowWebui'].map(async k=>[k,await port()])));ports.dsh=target?Number(new URL(target).port):'';
   await fs.writeFile(path.join(root,'config.json'),JSON.stringify({launcher:{ports},dsh:{baseUrl:target||'http://127.0.0.1:3080'},snowluma:{botUin:uin},consolePort:ports.console}));
   await fs.mkdir(path.join(root, 'state', 'migrations'), { recursive: true });
@@ -44,7 +44,12 @@ test('two owned roots share current native host, retain history and isolate leas
  await aa.dispose();assert.equal((await run(old)).isError,true);assert.deepEqual(bb.runtimeStatus().children.map(c=>c.pid),bPids);for(const pid of bPids)process.kill(pid,0);assert.equal(hash(await fs.readFile(history)),historyHash);assert((await f.ctx.sessionQuery.listSessions()).some(r=>r.header.id===session.id));assert(external.listening);
  await cc.start();assert.equal((await observation(c)).target.baseUrl,externalOrigin);await cc.stop();aa=await mount(a);await aa.start();assert.equal((await run(old)).isError,false);
  await Promise.all([aa.stop(),bb.stop()]);await web.dispose();web=await f.ctx.plugin(WebServer,{host:'127.0.0.1',port:0,compression:'none'});const secondOrigin=f.ctx.webServer.getOrigin();assert.notEqual(secondOrigin,firstOrigin);
- await Promise.all([aa.start(),bb.start()]);await aa.stop();await bb.stop();assert.equal((await observation(a)).target.baseUrl,secondOrigin);assert.equal((await observation(b)).target.baseUrl,secondOrigin);
+ // A start acknowledgement may precede the child's first write. Never reuse the previous observation.
+ await Promise.all([a,b].map(inst=>fs.unlink(path.join(inst.root,'observed.json'))));
+ await Promise.all([aa.start(),bb.start()]);
+ const [nextA,nextB]=await Promise.all([observation(a),observation(b)]);
+ assert.equal(nextA.target.baseUrl,secondOrigin);assert.equal(nextB.target.baseUrl,secondOrigin);
+ await aa.stop();await bb.stop();
  assert.equal(hash(await fs.readFile(history)),historyHash);assert.equal(hash(await fs.readFile(externalConfig)),externalHash);assert(external.listening);
  const ordinary={id:'ordinary'},ordinaryScope=scopeApi.createScope(f.ctx,ordinary);ordinary.ctx=ordinaryScope.ctx;t.after(()=>ordinaryScope.dispose());assert.equal((await run(ordinary)).isError,false);assert.equal(calls.at(-1),'/external');
 });

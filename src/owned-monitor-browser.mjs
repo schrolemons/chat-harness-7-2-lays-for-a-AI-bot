@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {acquireLease} from '../scripts/web-watch-browser-session.mjs';
@@ -7,12 +8,23 @@ const fail=(code,message=code)=>Object.assign(Error(message),{code});
 const live=child=>child?.pid&&child.exitCode===null&&child.signalCode===null;
 const bounded=async(promise,ms)=>{let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(fail('MONITOR_STOP_FAILED')),ms);})]);}finally{clearTimeout(timer);}};
 
+// Browser monitoring is optional. Resolve a native executable only on demand.
+export function monitorExecutable(env = process.env) {
+  const candidates = process.platform === 'win32'
+    ? [path.join(env['ProgramFiles(x86)'] || 'C:/Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'),
+       path.join(env.ProgramFiles || 'C:/Program Files', 'Microsoft/Edge/Application/msedge.exe'),
+       path.join(env.ProgramFiles || 'C:/Program Files', 'Google/Chrome/Application/chrome.exe')]
+    : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
+  return candidates.find(file => path.isAbsolute(file) && existsSync(file));
+}
+
 /** An owned launch, never a search by port/profile. CDP is obtained only from
  * this child handle's stderr. No process tree killer or browser-discovery path.
  * Connected workers only disconnect; this owner alone may close its browser. */
 export function createOwnedMonitorBrowser({root,instanceId,nonce,executablePath,env=process.env,spawnProcess=spawn,probeProcess=nativeProbe,updateProcess,
   connectBrowser=async endpoint=>(await import('puppeteer-core')).default.connect({browserWSEndpoint:endpoint,defaultViewport:null}),timeoutMs=10000}={}){
-  if(!path.isAbsolute(root||'')||!path.isAbsolute(executablePath||'')||typeof updateProcess!=='function')throw fail('MONITOR_CONFIG_INVALID');
+  if(!path.isAbsolute(root||'')||(executablePath !== undefined && !path.isAbsolute(executablePath || ''))||typeof updateProcess!=='function')throw fail('MONITOR_CONFIG_INVALID');
   let closed=false,uncertain=false,current=null,tail=Promise.resolve(),stopping;
   const entries=[];
   const status=()=>({uncertain,children:entries.map(e=>({kind:'monitor-browser',pid:e.child.pid,registered:!!e.record,running:!!live(e.child)}))});
@@ -25,6 +37,8 @@ export function createOwnedMonitorBrowser({root,instanceId,nonce,executablePath,
     await bounded(Promise.all([entry.browser.close(),exit]),timeoutMs);
   }
   async function openNow(headless){
+    executablePath ??= monitorExecutable(env);
+    if (!executablePath) throw fail('MONITOR_BROWSER_MISSING', 'Install Chromium, Chrome or Edge to use browser monitoring');
     if(current){
       if(!live(current.child))throw fail('MONITOR_CHILD_EXITED');
       if(!current.browser)throw fail('OWNERSHIP_UNCERTAIN','Previous browser launch was not verified');
@@ -39,7 +53,9 @@ export function createOwnedMonitorBrowser({root,instanceId,nonce,executablePath,
     // Reserve the visible profile for browser-native preferences and sign-in.
     // Headless launches stay disposable and use only the per-site checkpoints.
     const profile=headless?await fs.mkdtemp(path.join(stateDir,'owned-monitor-')):path.join(stateDir,'owned-monitor-login-profile');
-    const args=[...(headless?['--headless=new','--disable-background-networking']:[]),'--no-proxy-server','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1',`--user-data-dir=${profile}`,
+    // A compatibility relaunch breaks ownership of the original Edge process.
+    const directEdge=path.basename(executablePath).toLowerCase()==='msedge.exe'?['--edge-skip-compat-layer-relaunch']:[];
+    const args=[...directEdge,...(headless?['--headless=new','--disable-background-networking']:[]),'--no-proxy-server','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1',`--user-data-dir=${profile}`,
       '--no-first-run','--no-default-browser-check','about:blank'];
     let releaseProfile,child;
     try{

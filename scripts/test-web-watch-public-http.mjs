@@ -1,3 +1,4 @@
+import {testBrowser,browserArgs} from './browser-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
@@ -5,7 +6,7 @@ import {readPublicHttpSnapshot} from './web-watch-public-http.mjs';
 const url='http://course.example/lesson';
 
 test('HTTP fallback reads inert public HTML with no scripts, cookies, subresources or navigation',async()=>{
- const browser=await puppeteer.launch({headless:true,executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
+ const browser=await puppeteer.launch({headless:true,executablePath: testBrowser(),args:browserArgs()});
  try{
   const context=await browser.createBrowserContext(),page=await context.newPage();let fetched=0;
   const html='<title>课程</title><meta http-equiv="refresh" content="0;url=https://outside.invalid/"><script>globalThis.ran=true;fetch("https://outside.invalid/")</script><main><h1>课程资料</h1><p>本周作业：练习一</p><a href="notes.pdf">讲义</a><iframe src="https://outside.invalid/"></iframe></main>';

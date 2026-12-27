@@ -62,7 +62,7 @@ test('real pinned native Connection serves authenticated live discovery and synt
  let browserPath=process.env.TEST_LAUNCHER_BROWSER||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(p=>syncFs.existsSync(p));
  if(!browserPath){const {chromium}=await import('playwright');browserPath=chromium.executablePath();}
  assert.ok(syncFs.existsSync(browserPath),'a real Chromium executable is required');
- const browser=await puppeteer.launch({executablePath:browserPath,headless:true,userDataDir:path.join(f.dir,'chromium'),args:['--disable-background-networking','--no-first-run','--no-default-browser-check']});f.closers.push(()=>browser.close());
+ const browser=await puppeteer.launch({executablePath:browserPath,headless:true,userDataDir:path.join(f.dir,'chromium'),args:[...(/msedge[.]exe$/i.test(browserPath)?['--edge-skip-compat-layer-relaunch']:[]),'--disable-background-networking','--no-first-run','--no-default-browser-check']});f.closers.push(()=>browser.close());
  const page=await browser.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(r.url()));
  await page.setViewport({width:1200,height:960});await page.goto(f.ctx.connection.authenticatedUrl(f.origin+'/'));
  await page.waitForSelector('#qq-launcher-a-button');

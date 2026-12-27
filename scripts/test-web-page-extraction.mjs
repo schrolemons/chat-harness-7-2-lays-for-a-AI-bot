@@ -1,3 +1,4 @@
+import {testBrowser,browserArgs} from './browser-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
@@ -9,7 +10,7 @@ import { extractPageSnapshot } from '../plugins/qq-components/life-web-watch/web
 import { apply as restrictSummaryTools } from '../plugins/qq-agent-presets/summary-tool-restrict.mjs';
 
 test('real rendered HTML: keep course content and URLs, excluding header/navigation/footer', async () => {
-  const browser = await puppeteer.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--no-first-run', '--no-default-browser-check'] });
+  const browser = await puppeteer.launch({ executablePath: testBrowser(), headless: true, args: [...browserArgs(),'--no-first-run', '--no-default-browser-check'] });
   try {
     const page = await browser.newPage();
     await page.setContent('<header>我的主页</header><nav>课程菜单</nav><main><h1>课程资源</h1><p>新增作业一</p><a href="https://example.test/slides.pdf">分布式算法课件一</a><footer>实验室宣传<a href="https://lab.test/">访问主页</a></footer></main>');
@@ -41,7 +42,7 @@ test('cookie restore uses browser context without initializing restored stale ta
 });
 
 test('actual extractor classifies same-URL password and SSO prompts without treating course prose as login', async () => {
-  const browser = await puppeteer.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--no-first-run', '--no-default-browser-check'] });
+  const browser = await puppeteer.launch({ executablePath: testBrowser(), headless: true, args: [...browserArgs(),'--no-first-run', '--no-default-browser-check'] });
   try {
     const page = await browser.newPage();
     await page.setRequestInterception(true);

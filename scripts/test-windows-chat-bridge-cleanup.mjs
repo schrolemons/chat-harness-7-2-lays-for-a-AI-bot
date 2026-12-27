@@ -32,3 +32,23 @@ test('Windows data cleanup removes only the unregistered public instance', { ski
   assert.deepEqual(JSON.parse(await fs.readFile(inventory, 'utf8')).roots, [kept]);
   assert.deepEqual((await fs.readdir(management)).sort(), ['installation-roots.json', 'runtime']);
 });
+
+test('Windows startup verifies a sibling SnowLuma archive before extraction and never falls through on bad bytes',
+  { skip: process.platform !== 'win32' }, async t => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'bridge setup '));
+    t.after(() => fs.rm(home, {recursive:true, force:true}));
+    const profile = path.join(home,'profiles','desktop');
+    const bundle = path.join(profile,'node_modules','chat-bridge');
+    await fs.mkdir(bundle,{recursive:true});
+    await fs.writeFile(path.join(profile,'package.json'),JSON.stringify({dsh:{profile:{bundles:['chat-bridge']}}}));
+    await fs.writeFile(path.join(bundle,'package.json'),JSON.stringify({name:'chat-bridge',qqBridge:{profileManaged:true}}));
+    const script = path.join(home,'setup-chat-bridge.ps1');
+    await fs.copyFile(new URL('./windows/setup-chat-bridge.ps1',import.meta.url),script);
+    const zip = path.join(home,'SnowLuma-v2.4.0-win-x64.zip');
+    await fs.writeFile(zip,'bad fixture');
+    assert.throws(()=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,'-DshHome',home],
+      {encoding:'utf8',timeout:20000,stdio:'pipe',windowsHide:true}),error=>
+        /Checking local SnowLuma archive/.test(error.stdout) && /SnowLuma ZIP failed verification/.test(error.stderr) && !/Downloading/.test(error.stdout));
+    assert.equal(await fs.readFile(zip,'utf8'),'bad fixture');
+    assert.deepEqual(await fs.readdir(bundle),['package.json']);
+  });

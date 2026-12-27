@@ -357,7 +357,7 @@ export function createInstanceRuntime(options = {}) {
         childEnv={...env,QQL_BOT_UIN:selected.botUin,QQ_BRIDGE_INSTANCE_ID:instanceId,QQ_BRIDGE_ROOT:root,QQ_BRIDGE_SETTINGS_NAMESPACE:settingsNamespace,QQ_BRIDGE_RUNTIME_GENERATION:invocation,QQ_BRIDGE_PRESET_MAP:presetJson,QQ_BRIDGE_DSH_TARGET:JSON.stringify(loaded.dshTarget),
           QQ_BRIDGE_SNOW_CONFIG:JSON.stringify({home:snow.home,botUin:selected.botUin,httpUrl:`http://127.0.0.1:${selected.ports.snowHttp}`,wsUrl:`ws://127.0.0.1:${selected.ports.snowWs}`,accessToken:String(loaded.cfg.snowluma?.accessToken||''),consolePort:selected.ports.console})};
         monitor=createOwnedMonitorBrowser({root,instanceId,nonce:lease.nonce,env:childEnv,probeProcess:probe,
-          executablePath:options.monitorBrowserPath || path.join(process.env['ProgramFiles(x86)'] || 'C:/Program Files (x86)','Microsoft','Edge','Application','msedge.exe'),
+          executablePath:options.monitorBrowserPath,
           updateProcess:record=>lease.updateProcesses([record]),timeoutMs:stopTimeout});
         phase = 'starting-snow';
         await launch('snow', snowNode, ['--import', pathToFileURL(bootstrap).href, snow.entry], {

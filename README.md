@@ -10,6 +10,16 @@ Chat Bridge 源自 QQ Bridge，基于 [Derpyu520/qq-bridge](https://github.com/D
 
 在 Windows 上首次安装，请看 **[Windows 人类安装教程](#windows-安装与启停)**。
 
+## 源码快速体验
+
+安装Node.js 24.22.1和配套的npm。在完整源码目录中双击`Quickstart.cmd`或运行`npm run quickstart`。首次启动会联网安装锁定依赖，随后在本机随机端口提供控制台。打开终端显示的地址，按Ctrl+C退出。演示使用模拟数据，不登录QQ，不写入正式配置。仅检查启动和静态资源可运行`npm run quickstart -- --check`。已有依赖不会自动替换，更新源码后请在独立目录运行`npm ci`。
+
+正式接入仍需按下方安装教程配置DSH、SnowLuma和本机账号。Linux可运行离线演示和源码测试。运行完整测试前先执行`npm ci`和`npx playwright install --with-deps chromium`。Windows正式安装包不能直接在Linux上运行。
+
+### Windows安装需要的SnowLuma原包
+
+当前固定下载地址可能返回404。使用本次源码的`scripts/windows`或本次构建的启动包时，可把原版`SnowLuma-v2.4.0-win-x64.zip`放在`Install-and-Start-Chat-Bridge.cmd`旁边再双击。脚本会优先读取同目录原包，校验不通过时直接停止。文件的SHA256必须为`93096cb6d4cf576999094e9f7d1c9fb08e22f6b41c879182f015e639dc437613`。不要把已登录的运行目录打包代替原包。安装npm依赖仍需网络或可用缓存。下方历史版本的下载链接不包含本次源码修改。
+
 ## 当前架构
 
 ```text

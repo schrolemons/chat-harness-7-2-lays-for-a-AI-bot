@@ -36,10 +36,21 @@ function artifactHeader(bytes,filename){
  }catch{throw unsupported('Unknown, malformed or over-limit session artifact encoding');}
 }
 
+// DSH leaves the POSIX flock inode in place after closing a session.
+// Never treat it as a log, unlink it, or infer exclusive ownership from it.
+async function hasNativeLock(directory, names) {
+  if (process.platform === 'win32' || !names.includes('session.lock')) return false;
+  const lock = await fs.lstat(path.join(directory, 'session.lock'));
+  if (!lock.isFile() || lock.nlink !== 1 || lock.size !== 0)
+    throw unsupported('Unexpected native session lock');
+  return true;
+}
+
 /** Offline exact-path adapter. The injected owner is a trusted coordination capability,
  * not a serialized acknowledgement. It must create/control the entire home, freeze ALL
  * launches and observe ALL writer child closes. Current public CLI supplies no such owner.
  * Native methods are used only by owner.reconcile, never as exact-path inspection. */
+
 export function createOfflineSessionStoreAdapter(owner) {
  let manifest,evidence,descriptor,bound;
  const assertExclusive=async plan=>{
@@ -67,6 +78,7 @@ export function createOfflineSessionStoreAdapter(owner) {
   const directory=path.dirname(row.path);let names=[];
   try{await assertPlainDirectory(directory);names=await fs.readdir(directory);}catch(e){if(e.code!=='ENOENT')throw e;if(!row.artifacts.filter(r=>r.kind==='log').every(r=>allowMissing.has(r.path)))throw cleanupError('SESSION_ARTIFACT_CHANGED');}
   const allowed=new Set(row.artifacts.filter(r=>r.kind==='log').map(r=>path.basename(r.path)));
+  if(await hasNativeLock(directory,names))allowed.add('session.lock');
   if(names.some(n=>!allowed.has(n)))throw unsupported('Unknown session directory artifact');
   // Only inspect the immediate known cache table to detect backups of this exact ID.
   const cacheDir=path.join(evidence.storageRoot,'session_projcache','sessions');await assertPlainDirectory(cacheDir);
@@ -117,7 +129,13 @@ export function createOfflineSessionStoreAdapter(owner) {
     if((await state(file.path)).sha256!==file.sha256)throw cleanupError('SESSION_ARTIFACT_CHANGED');
     await fs.unlink(file.path);await afterArtifact(file.path);
    }
-   const dir=path.dirname(row.path);try{await fs.rmdir(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
+   const dir = path.dirname(row.path);
+   try {
+    await assertPlainDirectory(dir);
+    const names = await fs.readdir(dir);
+    if (names.length === 1 && await hasNativeLock(dir, names)) return;
+    await fs.rmdir(dir);
+   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   },
   async verifyNative(plan){
    await assertExclusive(plan);const result=await owner.reconcile(evidence.sessions,evidence.snapshot);

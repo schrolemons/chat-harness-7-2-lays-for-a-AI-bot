@@ -9,6 +9,12 @@ try {
   const raw=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jQmcAAAAASUVORK5CYII=','base64');
   let fetched=0,release;harness.bot.getImage=async()=>{fetched++;return new Promise(resolve=>release=()=>resolve({data:raw.toString('base64')}));};
   harness.setMode('reserved2');
+  // An independent group wake must not masquerade as an image-triggered model request.
+  harness.pluginHost.setConfig('life-wake-reasons', {
+    initialProbability:0, probabilityStep:0, probabilityMax:1,
+    groupAtBonus:0, groupNameBonus:0, groupQuestionBonus:0, groupPokeBonus:0, curfewEnabled:false,
+  });
+  await harness.pluginHost.reload('life-wake-reasons');
   await harness.handleIncoming('group', '456', {
     user_id: 222,
     group_id: 456,
@@ -22,6 +28,9 @@ try {
   assert.equal(harness.imageAssetStore.list({key:'group:456'}).length,0,'ingress must not wait for a pending image download');
   assert.match(harness.getSocialV2State('group:456').recentMessages.at(-1).text,/一张图片/);
   release();for(let n=0;n<20&&!harness.imageAssetStore.list({key:'group:456'}).length;n++)await new Promise(resolve=>setTimeout(resolve,10));
+  const decision = harness.pluginHost.callService('proactive','preview',{key:'group:456'}).lastIncomingDecision;
+  assert.equal(decision.accepted,false);
+  assert.equal(decision.probability,0);
   const staged = harness.imageAssetStore.list({ key: 'group:456' });
   assert.equal(staged.length, 1);
   assert.equal(staged[0].source, 'qq-incoming');

@@ -51,15 +51,19 @@ test('Codex MCP code can initialize without any copied personal settings',async(
  const client=new Client({name:'release-test',version:'1.0'});const transport=new StdioClientTransport({command:process.execPath,args:[path.join(root,'plugins/qq-components/tool-codex-chat/src/mcp-server.mjs')],stderr:'pipe'});
  try{await client.connect(transport);const result=await client.listTools();for(const name of ['codex_chat_send','codex_chat_poll','codex_chat_status','codex_chat_time','codex_chat_cancel'])assert.ok(result.tools.some(t=>t.name===name));}finally{await client.close();}
 });
-test('Codex installer creates only fresh local settings and a new workspace, never copies a conversation',async()=>{
+test('Codex installer creates only fresh local settings and a new workspace, never copies a conversation',async t=>{
  const {install}=await import('../plugins/qq-components/tool-codex-chat/install.mjs');
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'peer-install-')),profile=path.join(temp,'profile'),state=path.join(temp,'local-state');
  try{fs.mkdirSync(profile);fs.writeFileSync(path.join(profile,'cordis.patch.yml'),'[]\n');
+  const originalISO=Date.prototype.toISOString;
+  t.after(()=>{Date.prototype.toISOString=originalISO;});
+  Date.prototype.toISOString=()=> '2026-01-01T00:00:00.000Z';
   const first=install({profile,codexPath:process.execPath,stateDir:state});assert.equal(first.changed,true);
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(state,'settings.json')))),['codexPath']);
   assert.ok(fs.existsSync(path.join(state,'workspace')));assert.equal(fs.existsSync(path.join(state,'state.json')),false);
   assert.equal(install({profile,codexPath:process.execPath,stateDir:state}).changed,false);
-  assert.equal(install({profile,remove:true,stateDir:state}).changed,true);
+  const removed=install({profile,remove:true,stateDir:state});assert.equal(removed.changed,true);
+  assert.notEqual(removed.backup,first.backup);assert.equal(fs.readFileSync(first.backup,'utf8'),'[]\n');assert.match(fs.readFileSync(removed.backup,'utf8'),/codex-peer/);
   assert.deepEqual(yaml.load(fs.readFileSync(path.join(profile,'cordis.patch.yml'),'utf8')),[]);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
@@ -74,4 +78,13 @@ test('public website supervision and script collaboration ship with empty target
   assert.deepEqual(manifest.config.watchUrls, []);
   assert.deepEqual(manifest.config.scriptPaths, []);
   assert.deepEqual(manifest.config.scriptDescriptions, {});
+});
+
+test('offline quickstart serves built console assets without creating a bot configuration',()=>{
+ const file=path.join(root,'config.json');
+ const before=fs.existsSync(file)?fs.readFileSync(file):null;
+ const result=spawnSync(process.execPath,['scripts/quickstart.mjs','--check'],{cwd:root,encoding:'utf8',timeout:30000});
+ assert.equal(result.status,0,result.stderr);
+ assert.match(result.stdout,/离线演示通过自检/);
+ assert.deepEqual(fs.existsSync(file)?fs.readFileSync(file):null,before);
 });

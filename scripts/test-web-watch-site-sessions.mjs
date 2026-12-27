@@ -1,12 +1,13 @@
+import {testBrowser,browserArgs} from './browser-fixture.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import http from 'node:http';import puppeteer from 'puppeteer-core';
 import {createSiteSessions} from './web-watch-site-sessions.mjs';
 test('platform contexts isolate the same identity provider and persist each platform through browser handoff', {timeout:60000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'site-sessions-'));let browser;
  const server=http.createServer((req,res)=>{res.setHeader('content-type','text/html; charset=utf-8');if(req.url==='/grant'){res.setHeader('set-cookie','identity=platform-A; Path=/');res.end('<main>ok</main>');}else res.end('<main>'+String(req.headers.cookie||'empty')+'</main>');});await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
- const executablePath=['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
- const launch=headless=>puppeteer.launch({executablePath,headless,args:['--no-proxy-server','--window-position=-32000,-32000']});
+ const executablePath=testBrowser();
+ const launch=headless=>puppeteer.launch({executablePath,headless,args: [...browserArgs(),'--no-proxy-server','--window-position=-32000,-32000']});
  t.after(async()=>{await browser?.close().catch(()=>{});await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:300});});
- browser=await launch(false);let sessions=createSiteSessions(root,browser);
+ browser=await launch(process.platform === 'linux' && !process.env.DISPLAY);let sessions=createSiteSessions(root,browser);
  const a=await sessions.context('https://platform-a.example/'),b=await sessions.context('https://platform-b.example/');assert.notEqual(a,b);assert.equal(await sessions.context('https://platform-a.example/another-path'),a);
  const pa=await a.newPage();await pa.goto(origin+'/grant');await pa.evaluate(()=>localStorage.setItem('account','A'));
  const pb=await b.newPage();await pb.goto(origin+'/private');assert.equal(await pb.evaluate(()=>document.body.innerText),'empty');assert.equal(await pb.evaluate(()=>localStorage.getItem('account')),null);

@@ -6,7 +6,7 @@ async function temp(t){const base=await fs.mkdtemp(path.join(os.tmpdir(),'public
 test('allowlist public stage emits distinct native package and excludes local ownership and data',async t=>{
   assert.equal(typeof api.stagePublicRelease,'function');const base=await temp(t),target=path.join(base,'stage');
   await api.stagePublicRelease({sourceRoot:root,target,bundleName:'fixture-public',entryId:'public-bot-mode'});
-  const pkg=JSON.parse(await fs.readFile(path.join(target,'package.json'),'utf8'));assert.equal(pkg.name,'fixture-public');assert.deepEqual(pkg.dsh.client.inject,['@deepseek-ai/dsh-client-connection']);
+  const pkg=JSON.parse(await fs.readFile(path.join(target,'package.json'),'utf8'));assert.equal(pkg.name,'fixture-public');assert.equal(pkg.scripts.quickstart,undefined);assert.equal(pkg.scripts['preview:console'],undefined);assert.deepEqual(pkg.dsh.client.inject,['@deepseek-ai/dsh-client-connection']);
   const client=await fs.readFile(path.join(target,'dsh-client.js'),'utf8');assert(client.includes('id: "fixture-public"'));assert(client.includes('const CLIENT_MODULE_ID = "fixture-public"'));
   for(const name of ['private-data','private-libraries','state','config.json','.qq-bridge-instance.json','.instance-install','managed-dependencies'])await assert.rejects(fs.stat(path.join(target,name)),{code:'ENOENT'});
   await assert.rejects(api.stagePublicRelease({sourceRoot:root,target}),/TARGET_EXISTS/);

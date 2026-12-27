@@ -101,3 +101,18 @@ test('two owners cannot launch a visible browser into the same profile',async t=
  await second.monitor.open(false);
  assert.equal(second.children.length,1);
 });
+
+test('monitor configuration is optional until requested and rejects relative executable overrides',async t=>{
+ const f=await fixture(t,{executablePath:undefined});
+ assert.equal(f.children.length,0);
+ assert.throws(()=>api.createOwnedMonitorBrowser({root:f.root,executablePath:'relative/browser',updateProcess:()=>{}}),/MONITOR_CONFIG_INVALID/);
+ await f.monitor.stop();
+ assert.equal(f.children.length,0);
+});
+
+test('Edge launch retains the registered child across compatibility startup', async t=>{
+ const f=await fixture(t,{executablePath:path.join(os.tmpdir(),'msedge.exe')});
+ await f.monitor.open(true);
+ assert.ok(f.launchArgs[0].includes('--edge-skip-compat-layer-relaunch'));
+ assert.equal(f.records[0].pid,f.children[0].pid);
+});

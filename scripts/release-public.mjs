@@ -32,6 +32,9 @@ export async function stagePublicRelease({sourceRoot=RELEASE_ROOT,target,bundleN
   const pkg=JSON.parse(await fs.readFile(path.join(target,'package.json'),'utf8'));
   pkg.name=bundleName;pkg.qqBridge.profileManaged=profileManaged;pkg.qqBridge.instance={bundleName,entryId,settingsNamespace:entryId};
   if (profileManaged) delete pkg.scripts.postinstall;
+  // The synthetic console and its test fixtures only ship with source checkouts.
+  delete pkg.scripts.quickstart;
+  delete pkg.scripts['preview:console'];
   pkg.files=files.filter(file=>file!=='package.json'&&file!=='package-lock.json');
   // npm normally excludes package-lock; the canonical distribution needs its
   // exact resolution graph for fresh npm ci. npm-shrinkwrap is the same lock.

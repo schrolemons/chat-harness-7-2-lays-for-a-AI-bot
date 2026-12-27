@@ -1,5 +1,5 @@
 {
-  "build": "e51d33b746d2eec5",
+  "build": "11f8beb9fcd34db0",
   "inputs": [
     "console/app.js",
     "console/layers/C/affairs-budget.js",

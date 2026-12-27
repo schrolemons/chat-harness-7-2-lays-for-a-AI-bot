@@ -267,3 +267,22 @@ test('duplicate root override and insert receipt identity refuses cleanup',async
  const f=await cleanupFixture(t),manifest=await f.manifest(),patch=manifest.profileEntries[0].path;await fs.appendFile(patch,'- id: alpha-mode\n  name: synthetic-alpha\n  config:\n    enabled: false\n');
  assert((await nativePlan(f)).conflicts.some(r=>r.code==='PROFILE_ROW_CHANGED'));
 });
+
+test('POSIX cleanup preserves the native lock inode and rejects unexpected lock content',
+  {skip:process.platform === 'win32'}, async t => {
+    const f = await cleanupFixture(t, {compression:'default'});
+    const record = f.records.find(r => r.header.id === 'alpha-session');
+    const lock = path.join(path.dirname(record.path), 'session.lock');
+    const before = await fs.lstat(lock);
+    assert.equal(before.size, 0);
+    await fs.writeFile(lock, 'unexpected');
+    const refused = await nativePlan(f);
+    assert.ok(refused.conflicts.length > 0);
+    assert.equal(await fs.readFile(lock, 'utf8'), 'unexpected');
+    await fs.truncate(lock);
+    const plan = await nativePlan(f);
+    assert.deepEqual(plan.conflicts, []);
+    const receipt = await executeInstanceCleanup(plan, {expectedManifestHash:plan.manifestHash,sessionStoreAdapter:f.adapter});
+    assert.equal(receipt.status, 'complete');
+    assert.equal((await fs.lstat(lock)).ino, before.ino);
+  });
