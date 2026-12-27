@@ -13,6 +13,11 @@ try{
  // Keep Windows USERPROFILE coherent with the OS browser profile APIs. Every
  // browser fixture uses a disposable user-data-dir; DSH and npm use fresh homes.
  const env={...process.env};for(const key of Object.keys(env))if(key.startsWith('DSH_')||key.startsWith('QQ_BRIDGE_')||key.startsWith('SNOWLUMA_')||['TEMP','TMP','TMPDIR'].includes(key.toUpperCase()))delete env[key];
+ // Resolve the browser cache before HOME is switched to the disposable profile.
+ // Never expose the original home as the test user's data directory.
+ if(process.platform==='linux' && !env.PLAYWRIGHT_BROWSERS_PATH){
+   env.PLAYWRIGHT_BROWSERS_PATH=path.join(env.XDG_CACHE_HOME || path.join(os.homedir(),'.cache'),'ms-playwright');
+ }
  Object.assign(env,{TEMP:tempRoot,TMP:tempRoot,TMPDIR:tempRoot,DSH_HOME:home,HOME:home,npm_config_cache:path.join(dir,'.npm-cache'),NODE_OPTIONS:'',NODE_PATH:'',ELECTRON_RUN_AS_NODE:'',QQ_BRIDGE_SKIP_DSH_INSTALL:'1',PATH:path.dirname(process.execPath)+path.delimiter+process.env.PATH});
  console.log(JSON.stringify({isolatedRunner:{node:process.version,registeredFiles:files.length,home:'fresh',dependencies:'physical isolated copy',npmCache:'fresh',snowArtifact:!!env.TEST_SNOW_ARTIFACT,ownedBrowser:!!env.TEST_OWNED_BROWSER_PATH,desktopCarrier:!!env.TEST_DESKTOP_MAIN}}));
  const result=spawnSync(process.execPath,['--test','--test-concurrency=3','--test-timeout=90000',...files],{cwd:dir,stdio:'inherit',windowsHide:true,env});process.exitCode=result.status??1;

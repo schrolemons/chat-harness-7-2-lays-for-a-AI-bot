@@ -74,8 +74,16 @@ export function createCache({ cacheRoot, cacheDir = 'bilibili', ttlMs = 5 * 60 *
         for (const [entryKey, entry] of Object.entries(store)) {
           if (!Number.isFinite(Number(entry?.at)) || now() - Number(entry.at) >= ttl) delete store[entryKey];
         }
-        store[name] = { at: now(), value: JSON.parse(serialized) };
-        const entries = Object.entries(store).sort((a, b) => Number(b[1]?.at) - Number(a[1]?.at));
+        // Filesystem writes can complete in the same millisecond. JSON also
+        // enumerates numeric keys by value, so persist the order of tied writes.
+        const at = now();
+        let order = 0;
+        for (const entry of Object.values(store)) {
+          if (Number(entry.at) === at) order = Math.max(order, Number(entry.order) || 0);
+        }
+        store[name] = { at, order: order + 1, value: JSON.parse(serialized) };
+        const entries = Object.entries(store).sort(([, a], [, b]) =>
+          Number(b.at) - Number(a.at) || (Number(b.order) || 0) - (Number(a.order) || 0));
         for (const [keyToDrop] of entries.slice(cap)) delete store[keyToDrop];
         await writeStore(store);
       });

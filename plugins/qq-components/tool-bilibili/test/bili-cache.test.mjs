@@ -33,3 +33,18 @@ test('evicts old cache entries when the entry cap is reached', async t => {
   assert.equal(await cache.get('a'), null);
   assert.deepEqual(await cache.get('c'), { n: 3 });
 });
+
+test('equal timestamps preserve write order across updates and cache reloads', async t => {
+  const cacheRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'bili-cache-ties-'));
+  t.after(() => fs.rm(cacheRoot, {recursive:true, force:true}));
+  const options = {cacheRoot, maxEntries:2, now:() => 1000};
+  const cache = createCache(options);
+  await cache.set('8', 'first');
+  await cache.set('4', 'second');
+  await cache.set('8', 'updated');
+  const reopened = createCache(options);
+  await reopened.set('12', 'latest');
+  assert.equal(await reopened.get('4'), null);
+  assert.equal(await reopened.get('8'), 'updated');
+  assert.equal(await reopened.get('12'), 'latest');
+});
